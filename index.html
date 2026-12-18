@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<title>作文编辑器</title>
+<style>
+  :root{ --fs: 17px; --lh: 1.8; --bg: #eef1f5; --paper: #fff; --text: #1f2328; --muted: #818a96; --line: #e4e8ee; --accent: #3b6ef0; --toolbar: #fff; --btn: #f2f4f8; --shadow: 0 6px 28px rgba(20,30,50,.08); }
+  html[data-theme="sepia"]{ --bg: #eae0cd; --paper: #fbf6e9; --text: #3b3226; --muted: #8b8071; --line: #e4d9c3; --accent: #b07c34; --toolbar: #f7f1e2; --btn: #efe6d2; }
+  html[data-theme="dark"]{ --bg: #14161a; --paper: #1c1f24; --text: #e5e7ea; --muted: #858d99; --line: #2b3038; --accent: #5b8cff; --toolbar: #1c1f24; --btn: #262b32; }
+  *{ box-sizing: border-box; } html, body{ height: 100%; }
+  body{ margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; overflow: hidden; }
+  .app{ display: flex; flex-direction: column; height: 100vh; }
+  .toolbar{ flex: 0 0 auto; display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 18px; background: var(--toolbar); border-bottom: 1px solid var(--line); }
+  .brand{ font-size: 15px; font-weight: 700; }
+  .tools{ display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .divider{ width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  button.tool{ height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--btn); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  button.tool:hover{ background: var(--accent); color: #fff; }
+  .status{ margin-left: 8px; font-size: 12px; color: var(--muted); min-width: 92px; text-align: right; }
+  .workspace{ flex: 1; overflow-y: auto; padding: 28px 20px 60px; }
+  .paper{ max-width: 840px; min-height: calc(100vh - 190px); margin: 0 auto; padding: 52px 60px 72px; background: var(--paper); border-radius: 14px; box-shadow: var(--shadow); }
+  .title{ display: block; width: 100%; margin: 0 0 22px; padding: 0 0 14px; border: 0; border-bottom: 1px dashed var(--line); outline: none; background: transparent; font-size: 26px; font-weight: 700; color: var(--text); }
+  .editor{ display: block; width: 100%; min-height: 360px; border: 0; outline: none; background: transparent; resize: none; overflow: hidden; font-family: "Songti SC", "STSong", serif; font-size: var(--fs); line-height: var(--lh); color: var(--text); }
+  .statusbar{ flex: 0 0 auto; display: flex; align-items: center; gap: 16px; height: 38px; padding: 0 20px; background: var(--toolbar); border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  .progress{ flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .progress i{ display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .progress.done i{ background: #2fb46e; }
+  #statTarget{ cursor: pointer; }
+  #toast{ position: fixed; left: 50%; bottom: 64px; transform: translate(-50%, 10px); padding: 9px 18px; border-radius: 20px; background: rgba(30,35,45,.92); color: #fff; font-size: 13px; opacity: 0; pointer-events: none; transition: .2s; }
+  #toast.show{ opacity: 1; transform: translate(-50%, 0); }
+  #dropHint{ position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(59,110,240,.12); border: 3px dashed var(--accent); color: var(--accent); font-size: 20px; font-weight: 700; z-index: 500; pointer-events: none; }
+  body.dragging #dropHint{ display: flex; }
+  .exit-focus{ position: fixed; top: 14px; right: 14px; z-index: 100; display: none; }
+  body.focus-mode .toolbar, body.focus-mode .statusbar{ display: none; }
+  body.focus-mode .exit-focus{ display: block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="toolbar">
+    <div class="brand">作文编辑器</div>
+    <div class="tools">
+      <button class="tool" id="btnNew">新建</button>
+      <button class="tool" id="btnOpen">打开</button>
+      <button class="tool" id="btnExport">导出</button>
+      <span class="divider"></span>
+      <button class="tool" id="btnFontMinus">A−</button>
+      <button class="tool" id="btnFontPlus">A+</button>
+      <span class="divider"></span>
+      <button class="tool" id="btnFont">宋体</button>
+      <button class="tool" id="btnLh">行距 1.8</button>
+      <button class="tool" id="btnTheme">日间</button>
+      <button class="tool" id="btnFocus">专注</button>
+      <span class="status" id="status">就绪</span>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <div class="paper">
+      <input class="title" id="title" type="text" placeholder="文章标题" maxlength="60">
+      <textarea class="editor" id="editor" placeholder="在这里开始写你的作文……"></textarea>
+    </div>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statWords">字数 0</span>
+    <span id="statParas">段落 0</span>
+    <div class="progress" id="progressWrap"><i id="progressBar"></i></div>
+    <span id="statTarget">目标 800 字</span>
+  </footer>
+  <button class="tool exit-focus" id="btnExitFocus">退出专注</button>
+</div>
+<input type="file" id="fileInput" accept=".txt,.md,text/plain" hidden>
+<div id="dropHint">松开鼠标，打开文本文档</div>
+
+<script>
+(function () {
+  const FONTS = [{name:'宋体',value:'"Songti SC","STSong",serif'}, {name:'楷体',value:'"Kaiti SC",KaiTi,serif'}, {name:'黑体',value:'"Microsoft YaHei",sans-serif'}];
+  const THEMES = ['light', 'sepia', 'dark'];
+  const THEME_NAMES = { light: '日间', sepia: '护眼', dark: '夜间' };
+  const LINE_HEIGHTS = [1.6, 1.8, 2.0, 2.2];
+  const TARGETS = [400, 600, 800, 1000, 1200];
+
+  const state = { title: '', content: '', fontSize: 17, lhIndex: 1, fontIndex: 0, theme: 'light', targetIndex: 2 };
+  
+  const el = {
+    title: document.getElementById('title'), editor: document.getElementById('editor'),
+    status: document.getElementById('status'), statWords: document.getElementById('statWords'),
+    statParas: document.getElementById('statParas'), statTarget: document.getElementById('statTarget'),
+    progressWrap: document.getElementById('progressWrap'), progressBar: document.getElementById('progressBar'),
+    fileInput: document.getElementById('fileInput')
+  };
+
+  function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
+  function toast(msg) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; void t.offsetWidth; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  function applyStyle() {
+    document.documentElement.dataset.theme = state.theme;
+    document.documentElement.style.setProperty('--fs', state.fontSize + 'px');
+    document.documentElement.style.setProperty('--lh', String(LINE_HEIGHTS[state.lhIndex]));
+    el.editor.style.fontFamily = FONTS[state.fontIndex].value;
+    document.getElementById('btnFont').textContent = FONTS[state.fontIndex].name;
+    document.getElementById('btnLh').textContent = '行距 ' + LINE_HEIGHTS[state.lhIndex].toFixed(1);
+    document.getElementById('btnTheme').textContent = THEME_NAMES[state.theme];
+    autoGrow();
+  }
+
+  function autoGrow() { el.editor.style.height = 'auto'; el.editor.style.height = Math.max(el.editor.scrollHeight, 360) + 'px'; }
+
+  function updateStats() {
+    const text = el.editor.value, chars = text.replace(/\s/g, '').length;
+    const paras = text.split(/\n/).filter(l => l.trim() !== '').length;
+    const target = TARGETS[state.targetIndex], pct = target > 0 ? Math.min(1, chars / target) : 0;
+    el.statWords.textContent = '字数 ' + chars; el.statParas.textContent = '段落 ' + paras;
+    el.progressBar.style.width = (pct * 100).toFixed(1) + '%';
+    el.progressWrap.classList.toggle('done', chars >= target);
+    el.statTarget.textContent = '目标 ' + target + ' 字' + (chars >= target ? ' ✓' : '');
+  }
+
+  // 核心：读取文件逻辑（UTF8 / GBK 智能识别）
+  function decodeBuffer(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(buffer);
+    if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(buffer);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); } catch (e) {}
+    try { return new TextDecoder('gbk').decode(buffer); } catch (e) {}
+    return new TextDecoder('utf-8').decode(buffer);
+  }
+
+  function loadFileIntoEditor(name, rawData) {
+    try {
+      let text = decodeBuffer(rawData).replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+      const baseName = (name || '未命名').replace(/\.[^.]+$/, '');
+      el.title.value = baseName; el.editor.value = text;
+      state.title = baseName; state.content = text;
+      autoGrow(); updateStats(); document.getElementById('workspace').scrollTop = 0;
+      toast('已打开：' + name);
+      el.editor.dispatchEvent(new Event('input')); // 触发保存
+    } catch (e) { toast('无法读取文件'); }
+  }
+
+  // 拖拽逻辑
+  window.addEventListener('dragenter', e => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) document.body.classList.add('dragging'); });
+  window.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', e => { e.preventDefault(); document.body.classList.remove('dragging'); });
+  window.addEventListener('drop', e => {
+    e.preventDefault(); document.body.classList.remove('dragging');
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => loadFileIntoEditor(file.name, reader.result);
+    reader.readAsArrayBuffer(file);
+  });
+
+  // 按钮点击逻辑
+  document.getElementById('btnOpen').onclick = () => {
+    if (window.electronAPI) {
+      window.electronAPI.openFileDialog().then(payload => { if (payload) loadFileIntoEditor(payload.name, payload.data); });
+    } else { el.fileInput.click(); }
+  };
+  el.fileInput.onchange = () => {
+    const file = el.fileInput.files[0];
+    if (file) { const r = new FileReader(); r.onload = () => loadFileIntoEditor(file.name, r.result); r.readAsArrayBuffer(file); }
+  };
+
+  // Electron 接收主进程发来的双击文件
+  if (window.electronAPI) {
+    window.electronAPI.onOpenFile(payload => {
+      if (el.title.value.trim() || el.editor.value.trim()) {
+        if (!confirm('当前内容会被替换，是否继续？')) return;
+      }
+      loadFileIntoEditor(payload.name, payload.data);
+    });
+  }
+
+  // 其他按钮
+  document.getElementById('btnNew').onclick = () => { if(confirm('清空当前内容？')){ el.title.value=''; el.editor.value=''; autoGrow(); updateStats(); el.title.focus(); } };
+  document.getElementById('btnExport').onclick = () => {
+    const t = el.title.value.trim(); const b = el.editor.value;
+    if (!t && !b.trim()) return toast('内容为空');
+    const blob = new Blob(['\ufeff', (t ? t + '\n\n' : '') + b], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (t || '未命名作文') + '.txt'; a.click();
+  };
+  
+  document.getElementById('btnFontMinus').onclick = () => { state.fontSize = clamp(state.fontSize - 1, 13, 28); applyStyle(); };
+  document.getElementById('btnFontPlus').onclick = () => { state.fontSize = clamp(state.fontSize + 1, 13, 28); applyStyle(); };
+  document.getElementById('btnFont').onclick = () => { state.fontIndex = (state.fontIndex + 1) % FONTS.length; applyStyle(); };
+  document.getElementById('btnLh').onclick = () => { state.lhIndex = (state.lhIndex + 1) % LINE_HEIGHTS.length; applyStyle(); };
+  document.getElementById('btnTheme').onclick = () => { state.theme = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length]; applyStyle(); };
+  document.getElementById('btnFocus').onclick = () => { document.body.classList.add('focus-mode'); };
+  document.getElementById('btnExitFocus').onclick = () => { document.body.classList.remove('focus-mode'); };
+  el.statTarget.onclick = () => { state.targetIndex = (state.targetIndex + 1) % TARGETS.length; updateStats(); };
+
+  el.title.addEventListener('input', () => { state.title = el.title.value; autoGrow(); });
+  el.editor.addEventListener('input', () => { state.content = el.editor.value; autoGrow(); updateStats(); });
+  window.addEventListener('resize', autoGrow);
+
+  // 初始化
+  applyStyle(); updateStats();
+})();
+</script>
+</body>
+</html>
