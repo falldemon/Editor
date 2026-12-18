@@ -1,6 +1,6 @@
 {
   "name": "essay-editor",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "桌面作文编辑器",
   "main": "main.js",
   "scripts": {
@@ -21,15 +21,14 @@
     "electronDownload": {
       "mirror": "https://npmmirror.com/mirrors/electron/"
     },
-  "files": [
-    "**/*",
-    "!node_modules/**/*",
-    "!dist/**/*",
-    "!out/**/*",
-    "!unpackage/**/*",
-    "!.git/**/*",
-    "!.github/**/*"
-  ],
+    "files": [
+      "**/*",
+      "!dist/**/*",
+      "!out/**/*",
+      "!unpackage/**/*",
+      "!.git/**/*",
+      "!.github/**/*"
+    ],
     "fileAssociations": [
       {
         "ext": "txt",
@@ -39,9 +38,7 @@
       }
     ],
     "win": {
-      "target": [
-        "nsis"
-      ]
+      "target": ["nsis"]
     },
     "nsis": {
       "oneClick": false,
