@@ -14,4 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   chooseAutoSaveDir: () => ipcRenderer.invoke('settings:chooseDir'),
   clearAutoSaveDir: () => ipcRenderer.invoke('settings:clear'),
   setAutoSaveEnabled: (v) => ipcRenderer.invoke('settings:setEnabled', v),
+  
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, payload) => cb(payload)),
 });

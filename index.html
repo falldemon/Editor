@@ -61,6 +61,7 @@
 	  <button class="tool" id="btnSettings">设置</button>
       <button class="tool" id="btnFocus">专注</button>
       <span class="status" id="status">就绪</span>
+	  <button class="tool" id="btnCheckUpdate">检查更新</button>
     </div>
   </header>
 
@@ -438,6 +439,21 @@ document.getElementById('btnExport').onclick = async () => {
     autoPathInput.value = '';
     autoSaveToggle.checked = false;
   };
+  
+  document.getElementById('btnCheckUpdate')?.addEventListener('click', async () => {
+    if (!window.electronAPI?.checkForUpdates) return toast('仅桌面版支持');
+    const res = await window.electronAPI.checkForUpdates();
+    if (!res?.ok) toast(res?.message || '检查失败');
+  });
+  
+  window.electronAPI?.onUpdateStatus?.((s) => {
+    if (s.status === 'checking') toast('正在检查更新...');
+    else if (s.status === 'latest') toast('已是最新版本');
+    else if (s.status === 'available') toast('发现新版本 ' + s.version);
+    else if (s.status === 'downloading') toast('下载中 ' + s.percent + '%');
+    else if (s.status === 'downloaded') toast('下载完成，等待确认安装');
+    else if (s.status === 'error') toast('更新失败');
+  });
   
   autoSaveToggle.onchange = async () => {
     await window.electronAPI.setAutoSaveEnabled(autoSaveToggle.checked);
