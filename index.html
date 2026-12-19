@@ -28,6 +28,14 @@
   #statTarget{ cursor: pointer; }
   #toast{ position: fixed; left: 50%; bottom: 64px; transform: translate(-50%, 10px); padding: 9px 18px; border-radius: 20px; background: rgba(30,35,45,.92); color: #fff; font-size: 13px; opacity: 0; pointer-events: none; transition: .2s; }
   #toast.show{ opacity: 1; transform: translate(-50%, 0); }
+  .mask{ position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); z-index: 600; }
+  .mask[hidden]{ display: none; }
+  .dialog{ width: 520px; max-width: 92vw; padding: 22px 24px; border-radius: 14px; background: var(--paper); color: var(--text); box-shadow: var(--shadow); }
+  .dialog h3{ margin: 0 0 16px; font-size: 16px; }
+  .dialog .row{ display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13px; }
+  .dialog .row.right{ justify-content: flex-end; margin-bottom: 0; }
+  .dialog input[readonly]{ flex: 1; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--btn); color: var(--text); font-size: 12.5px; }
+  
   #dropHint{ position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(59,110,240,.12); border: 3px dashed var(--accent); color: var(--accent); font-size: 20px; font-weight: 700; z-index: 500; pointer-events: none; }
   body.dragging #dropHint{ display: flex; }
   .exit-focus{ position: fixed; top: 14px; right: 14px; z-index: 100; display: none; }
@@ -50,6 +58,7 @@
       <button class="tool" id="btnFont">宋体</button>
       <button class="tool" id="btnLh">行距 1.8</button>
       <button class="tool" id="btnTheme">日间</button>
+	  <button class="tool" id="btnSettings">设置</button>
       <button class="tool" id="btnFocus">专注</button>
       <span class="status" id="status">就绪</span>
     </div>
@@ -71,6 +80,40 @@
   <button class="tool exit-focus" id="btnExitFocus">退出专注</button>
 </div>
 <input type="file" id="fileInput" accept=".txt,.md,text/plain" hidden>
+
+<div id="targetMask" class="mask" hidden>
+  <div class="dialog" style="width:360px;">
+    <h3>设置目标字数</h3>
+    <div class="row">
+      <input id="targetWordsInput" type="number" min="1" max="999999" step="50"
+             style="flex:1;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--btn);color:var(--text);"
+             placeholder="例如 800">
+      <span style="font-size:12px;color:var(--muted);">字</span>
+    </div>
+    <div class="row right">
+      <button class="tool" id="btnCancelTarget">取消</button>
+      <button class="tool" id="btnSaveTarget">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="settingsMask" class="mask" hidden>
+    <div class="dialog">
+      <h3>设置</h3>
+      <div class="row">
+        <label>自动保存路径</label>
+        <input id="autoPathInput" readonly placeholder="未设置（保存时弹窗选择）">
+        <button class="tool" id="btnChoosePath">选择…</button>
+        <button class="tool" id="btnClearPath">清除</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="autoSaveToggle"> 启用自动保存路径（导出时不再弹窗）</label>
+      </div>
+      <div class="row right">
+        <button class="tool" id="btnCloseSettings">关闭</button>
+      </div>
+    </div>
+  </div>
 <div id="dropHint">松开鼠标，打开文本文档</div>
 
 <script>
@@ -81,7 +124,15 @@
   const LINE_HEIGHTS = [1.6, 1.8, 2.0, 2.2];
   const TARGETS = [400, 600, 800, 1000, 1200];
 
-  const state = { title: '', content: '', fontSize: 17, lhIndex: 1, fontIndex: 0, theme: 'light', targetIndex: 2 };
+const state = {
+  title: '',
+  content: '',
+  fontSize: 17,
+  lhIndex: 1,
+  fontIndex: 0,
+  theme: 'light',
+  targetWords: 800
+};
   
   const el = {
     title: document.getElementById('title'), editor: document.getElementById('editor'),
@@ -90,6 +141,46 @@
     progressWrap: document.getElementById('progressWrap'), progressBar: document.getElementById('progressBar'),
     fileInput: document.getElementById('fileInput')
   };
+  
+  const workspaceEl = document.getElementById('workspace');
+  
+  function snapshot() {
+    return {
+      title: el.title.value,
+      content: el.editor.value,
+      settings: {
+        fontSize: state.fontSize,
+        lhIndex: state.lhIndex,
+        fontIndex: state.fontIndex,
+        theme: state.theme,
+        targetWords: state.targetWords
+      },
+      focusMode: document.body.classList.contains('focus-mode'),
+      scrollTop: workspaceEl.scrollTop,
+    };
+  }
+  
+  let saveTimer = null;
+  function scheduleSave(delay = 400) {
+    if (!window.electronAPI?.saveState) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => window.electronAPI.saveState(snapshot()), delay);
+  }
+  
+  async function restoreState() {
+    if (!window.electronAPI?.loadState) return;
+    let saved = null;
+    try { saved = await window.electronAPI.loadState(); } catch (e) {}
+    if (!saved) return;
+    if (saved.settings) Object.assign(state, saved.settings);
+    el.title.value = saved.title || '';
+    el.editor.value = saved.content || '';
+    state.title = el.title.value;
+    state.content = el.editor.value;
+    if (saved.focusMode) document.body.classList.add('focus-mode');
+    // 等 applyStyle/autoGrow 把高度撑开后再恢复滚动
+    requestAnimationFrame(() => { workspaceEl.scrollTop = saved.scrollTop || 0; });
+  }
 
   function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
   function toast(msg) {
@@ -110,17 +201,84 @@
     autoGrow();
   }
 
-  function autoGrow() { el.editor.style.height = 'auto'; el.editor.style.height = Math.max(el.editor.scrollHeight, 360) + 'px'; }
+function autoGrow(keepScroll = true) {
+  const ws = document.getElementById('workspace');
+  const prevScrollTop = ws ? ws.scrollTop : 0;
+  const prevEditorTop = el.editor.scrollTop;
 
-  function updateStats() {
-    const text = el.editor.value, chars = text.replace(/\s/g, '').length;
-    const paras = text.split(/\n/).filter(l => l.trim() !== '').length;
-    const target = TARGETS[state.targetIndex], pct = target > 0 ? Math.min(1, chars / target) : 0;
-    el.statWords.textContent = '字数 ' + chars; el.statParas.textContent = '段落 ' + paras;
-    el.progressBar.style.width = (pct * 100).toFixed(1) + '%';
-    el.progressWrap.classList.toggle('done', chars >= target);
-    el.statTarget.textContent = '目标 ' + target + ' 字' + (chars >= target ? ' ✓' : '');
+  el.editor.style.height = 'auto';
+  el.editor.style.height = Math.max(el.editor.scrollHeight, 360) + 'px';
+
+  if (keepScroll && ws) {
+    ws.scrollTop = prevScrollTop;
+    el.editor.scrollTop = prevEditorTop;
   }
+}
+
+// 用隐藏镜像测量光标所在的真实纵坐标
+let cursorMirror = null;
+function getCursorOffsetTop() {
+  if (!cursorMirror) {
+    cursorMirror = document.createElement('div');
+    cursorMirror.style.cssText =
+      'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;' +
+      'box-sizing:border-box;pointer-events:none;top:0;left:-9999px;';
+    document.body.appendChild(cursorMirror);
+  }
+  const cs = getComputedStyle(el.editor);
+  cursorMirror.style.width = el.editor.clientWidth + 'px';
+  cursorMirror.style.fontFamily = cs.fontFamily;
+  cursorMirror.style.fontSize = cs.fontSize;
+  cursorMirror.style.lineHeight = cs.lineHeight;
+  cursorMirror.style.letterSpacing = cs.letterSpacing;
+  cursorMirror.style.padding = cs.padding;
+  cursorMirror.style.border = cs.border;
+
+  const pos = el.editor.selectionStart ?? el.editor.value.length;
+  cursorMirror.textContent = el.editor.value.slice(0, pos);
+  const span = document.createElement('span');
+  span.textContent = '\u200b';
+  cursorMirror.appendChild(span);
+  return span.offsetTop;
+}
+
+function ensureCursorVisible() {
+  const ws = document.getElementById('workspace');
+  if (!ws) return;
+
+  const wsRect = ws.getBoundingClientRect();
+  const editorRect = el.editor.getBoundingClientRect();
+  const editorAbsTop = editorRect.top - wsRect.top + ws.scrollTop;
+  const cursorTop = getCursorOffsetTop();
+  const lineHeight = parseFloat(getComputedStyle(el.editor).lineHeight) || 24;
+
+  const cursorAbsTop = editorAbsTop + cursorTop;
+  const cursorAbsBottom = cursorAbsTop + lineHeight;
+  const margin = 70;
+
+  const viewTop = ws.scrollTop;
+  const viewBottom = ws.scrollTop + ws.clientHeight;
+
+  if (cursorAbsBottom > viewBottom - margin) {
+    ws.scrollTop = cursorAbsBottom - ws.clientHeight + margin;
+  } else if (cursorAbsTop < viewTop + margin) {
+    ws.scrollTop = Math.max(0, cursorAbsTop - margin);
+  }
+}
+function updateStats() {
+  const text = el.editor.value;
+  const chars = text.replace(/\s/g, '').length;
+  const paras = text.split(/\n/).filter(l => l.trim() !== '').length;
+
+  const target = Number(state.targetWords) > 0 ? Number(state.targetWords) : 800;
+  const pct = target > 0 ? Math.min(1, chars / target) : 0;
+
+  el.statWords.textContent = '字数 ' + chars;
+  el.statParas.textContent = '段落 ' + paras;
+  el.progressBar.style.width = (pct * 100).toFixed(1) + '%';
+  el.progressWrap.classList.toggle('done', chars >= target);
+  el.statTarget.textContent = '目标 ' + target + ' 字' + (chars >= target ? ' ✓' : '');
+}
 
   // 核心：读取文件逻辑（UTF8 / GBK 智能识别）
   function decodeBuffer(buffer) {
@@ -179,29 +337,117 @@
   }
 
   // 其他按钮
-  document.getElementById('btnNew').onclick = () => { if(confirm('清空当前内容？')){ el.title.value=''; el.editor.value=''; autoGrow(); updateStats(); el.title.focus(); } };
-  document.getElementById('btnExport').onclick = () => {
-    const t = el.title.value.trim(); const b = el.editor.value;
-    if (!t && !b.trim()) return toast('内容为空');
-    const blob = new Blob(['\ufeff', (t ? t + '\n\n' : '') + b], { type: 'text/plain;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (t || '未命名作文') + '.txt'; a.click();
+  document.getElementById('btnNew').onclick = () => { if(confirm('清空当前内容？')){ el.title.value=''; el.editor.value=''; autoGrow(); updateStats(); el.title.focus();scheduleSave(); } };
+document.getElementById('btnExport').onclick = async () => {
+  const t = el.title.value.trim();
+  const b = el.editor.value;
+  if (!t && !b.trim()) return toast('内容为空');
+  const defaultName = (t || '未命名作文') + '.txt';
+  const content = (t ? t + '\n\n' : '') + b;
+
+  if (window.electronAPI?.saveFile) {
+    const res = await window.electronAPI.saveFile({ defaultName, content });
+    if (!res || !res.success) return;
+    const p = res.filePath;
+    toast('已保存：' + (p.length > 32 ? '…' + p.slice(-30) : p));
+  } else {
+    const blob = new Blob(['\ufeff' + content], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = defaultName;
+    a.click();
+  }
+};
+  
+  document.getElementById('btnFontMinus').onclick = () => { state.fontSize = clamp(state.fontSize - 1, 13, 28); applyStyle(); scheduleSave();};
+  document.getElementById('btnFontPlus').onclick = () => { state.fontSize = clamp(state.fontSize + 1, 13, 28); applyStyle(); scheduleSave();};
+  document.getElementById('btnFont').onclick = () => { state.fontIndex = (state.fontIndex + 1) % FONTS.length; applyStyle();scheduleSave(); };
+  document.getElementById('btnLh').onclick = () => { state.lhIndex = (state.lhIndex + 1) % LINE_HEIGHTS.length; applyStyle(); scheduleSave();};
+  document.getElementById('btnTheme').onclick = () => { state.theme = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length]; applyStyle(); scheduleSave();};
+  document.getElementById('btnFocus').onclick = () => { document.body.classList.add('focus-mode');scheduleSave();scheduleSave(); };
+  document.getElementById('btnExitFocus').onclick = () => { document.body.classList.remove('focus-mode'); scheduleSave();};
+  const targetMask = document.getElementById('targetMask');
+  const targetWordsInput = document.getElementById('targetWordsInput');
+  
+  function openTargetModal() {
+    if (!targetMask || !targetWordsInput) return;
+    targetWordsInput.value = state.targetWords || 800;
+    targetMask.hidden = false;
+    targetWordsInput.focus();
+    targetWordsInput.select();
+  }
+  
+  function applyTargetWords() {
+    const n = parseInt(targetWordsInput.value, 10);
+    if (!Number.isFinite(n) || n <= 0) {
+      toast('请输入大于 0 的字数');
+      return;
+    }
+    state.targetWords = Math.min(999999, Math.max(1, n));
+    if (targetMask) targetMask.hidden = true;
+    updateStats();
+    scheduleSave();
+    toast('目标已设为 ' + state.targetWords + ' 字');
+  }
+  
+  el.statTarget.onclick = openTargetModal;
+  document.getElementById('btnCancelTarget')?.addEventListener('click', () => {
+    if (targetMask) targetMask.hidden = true;
+  });
+  document.getElementById('btnSaveTarget')?.addEventListener('click', applyTargetWords);
+  targetWordsInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') applyTargetWords();
+  });
+  el.title.addEventListener('input', () => { state.title = el.title.value; autoGrow();scheduleSave(); });
+  el.editor.addEventListener('input', () => {
+    state.content = el.editor.value;
+    autoGrow();
+    updateStats();
+    ensureCursorVisible();
+    scheduleSave();
+  });
+  window.addEventListener('resize', autoGrow);
+  window.addEventListener('beforeunload', () => {
+    clearTimeout(saveTimer);
+    window.electronAPI?.saveState(snapshot());
+  });
+  const mask = document.getElementById('settingsMask');
+  const autoPathInput = document.getElementById('autoPathInput');
+  const autoSaveToggle = document.getElementById('autoSaveToggle');
+  
+  async function refreshSettings() {
+    if (!window.electronAPI?.getSettings) return;
+    const s = await window.electronAPI.getSettings();
+    autoPathInput.value = s.autoSavePath || '';
+    autoSaveToggle.checked = !!s.autoSaveEnabled;
+  }
+  
+  document.getElementById('btnSettings').onclick = async () => {
+    await refreshSettings();
+    mask.hidden = false;
+  };
+  document.getElementById('btnCloseSettings').onclick = () => { mask.hidden = true; };
+  
+  document.getElementById('btnChoosePath').onclick = async () => {
+    const p = await window.electronAPI.chooseAutoSaveDir();
+    if (p) { autoPathInput.value = p; autoSaveToggle.checked = true; toast('自动保存路径已设置'); }
   };
   
-  document.getElementById('btnFontMinus').onclick = () => { state.fontSize = clamp(state.fontSize - 1, 13, 28); applyStyle(); };
-  document.getElementById('btnFontPlus').onclick = () => { state.fontSize = clamp(state.fontSize + 1, 13, 28); applyStyle(); };
-  document.getElementById('btnFont').onclick = () => { state.fontIndex = (state.fontIndex + 1) % FONTS.length; applyStyle(); };
-  document.getElementById('btnLh').onclick = () => { state.lhIndex = (state.lhIndex + 1) % LINE_HEIGHTS.length; applyStyle(); };
-  document.getElementById('btnTheme').onclick = () => { state.theme = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length]; applyStyle(); };
-  document.getElementById('btnFocus').onclick = () => { document.body.classList.add('focus-mode'); };
-  document.getElementById('btnExitFocus').onclick = () => { document.body.classList.remove('focus-mode'); };
-  el.statTarget.onclick = () => { state.targetIndex = (state.targetIndex + 1) % TARGETS.length; updateStats(); };
-
-  el.title.addEventListener('input', () => { state.title = el.title.value; autoGrow(); });
-  el.editor.addEventListener('input', () => { state.content = el.editor.value; autoGrow(); updateStats(); });
-  window.addEventListener('resize', autoGrow);
-
-  // 初始化
-  applyStyle(); updateStats();
+  document.getElementById('btnClearPath').onclick = async () => {
+    await window.electronAPI.clearAutoSaveDir();
+    autoPathInput.value = '';
+    autoSaveToggle.checked = false;
+  };
+  
+  autoSaveToggle.onchange = async () => {
+    await window.electronAPI.setAutoSaveEnabled(autoSaveToggle.checked);
+  };
+  // 原来：applyStyle(); updateStats();
+  (async () => {
+    await restoreState();
+    applyStyle();
+    updateStats();
+  })();
 })();
 </script>
 </body>
