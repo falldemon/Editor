@@ -326,12 +326,6 @@ if (!gotLock) {
       }
     });
 
-    // 启动时只检查、不自动下载；必须打包后才检查
-    if (app.isPackaged) {
-      autoUpdater.checkForUpdates().catch((err) => {
-        console.error('检查更新失败:', err);
-      });
-    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
