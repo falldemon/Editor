@@ -48,7 +48,7 @@
     "publish": {
       "provider": "github",
       "owner": "falldemon",
-      "repo": "chat",
+      "repo": "Editor",
       "releaseType": "release"
     }
   }
